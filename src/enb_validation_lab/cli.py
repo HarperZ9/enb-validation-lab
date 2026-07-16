@@ -19,8 +19,12 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from collections.abc import Mapping
+
 from .disjointness import shipping_disjointness_gate
 from .hashing import hash_tree
+from .provenance import forbidden_content_gate
+from .registry import load_forbidden_registry
 from .result import GateResult
 
 
@@ -35,6 +39,17 @@ def disjointness_between_trees(
     elder_hashes = hash_tree(elder_root, elder_patterns)
     truth_hashes = hash_tree(truth_root, truth_patterns)
     return shipping_disjointness_gate(elder_hashes, truth_hashes)
+
+
+def provenance_scan_tree(
+    repo_root: Path,
+    patterns: Sequence[str],
+    forbidden: Mapping[str, str],
+) -> GateResult:
+    """Hash a repository tree and run the forbidden-content gate against it."""
+
+    repo_hashes = hash_tree(repo_root, patterns)
+    return forbidden_content_gate(repo_hashes, forbidden)
 
 
 def _print_result(result: GateResult) -> None:
@@ -54,12 +69,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     dj.add_argument("--truth-root", required=True, type=Path)
     dj.add_argument("--truth-glob", required=True, action="append", dest="truth_globs")
 
+    pv = sub.add_parser("provenance", help="no forbidden third-party blob in a repo")
+    pv.add_argument("--repo-root", required=True, type=Path)
+    pv.add_argument("--glob", required=True, action="append", dest="globs")
+    pv.add_argument("--registry", required=True, type=Path)
+
     args = parser.parse_args(argv)
 
     if args.gate == "disjointness":
         result = disjointness_between_trees(
             args.elder_root, args.elder_globs, args.truth_root, args.truth_globs
         )
+        _print_result(result)
+        return 0 if result.ok else 1
+
+    if args.gate == "provenance":
+        forbidden = load_forbidden_registry(args.registry)
+        result = provenance_scan_tree(args.repo_root, args.globs, forbidden)
         _print_result(result)
         return 0 if result.ok else 1
 

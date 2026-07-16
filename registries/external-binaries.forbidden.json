@@ -1,0 +1,14 @@
+{
+  "schema": "enb-validation-lab/forbidden-registry@1",
+  "note": "Known third-party content hashes that must never appear in a clean product repository. Hashes + labels only, never the bytes. Seeded with the external ENBSeries wrappers (Boris Vorontsov); extend with recovered peer shaders/meshes/LUTs as they are hashed under protected storage.",
+  "entries": [
+    {
+      "sha256": "87583e85ce993e6338486f6d5de09f9a74661ba245e820dc75e3a7a82c9888c7",
+      "source": "ENBSeries 0.504 wrapper d3d11.dll (locked)"
+    },
+    {
+      "sha256": "df5a65cff759ded8db1a2263177d544c838208c068a03f1620e5d2b894caeeeb",
+      "source": "ENBSeries 0.504 wrapper d3d11.dll (SkyGroundChronicles build)"
+    }
+  ]
+}
