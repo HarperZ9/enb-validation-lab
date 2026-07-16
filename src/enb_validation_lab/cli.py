@@ -52,6 +52,31 @@ def provenance_scan_tree(
     return forbidden_content_gate(repo_hashes, forbidden)
 
 
+def manifest_scan_dir(package_root: Path, allowed_patterns: Sequence[str]) -> GateResult:
+    """List a package directory's files and run the package-manifest gate."""
+
+    from .manifest import package_manifest_gate
+
+    package_root = Path(package_root)
+    if not package_root.exists():
+        raise FileNotFoundError(package_root)
+    paths = [
+        p.relative_to(package_root).as_posix()
+        for p in sorted(package_root.rglob("*"))
+        if p.is_file()
+    ]
+    return package_manifest_gate(paths, allowed_patterns)
+
+
+def subprocess_runner(command: Sequence[str], cwd: str) -> int:
+    """Real step runner for the compile gate: run a command, return its code."""
+
+    import subprocess
+
+    completed = subprocess.run(list(command), cwd=cwd, check=False)
+    return completed.returncode
+
+
 def _print_result(result: GateResult) -> None:
     verdict = "PASS" if result.ok else "FAIL"
     print(f"[{verdict}] {result.name}")
@@ -81,6 +106,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     al.add_argument("--truth-glob", required=True, action="append", dest="truth_globs")
     al.add_argument("--registry", required=True, type=Path)
 
+    mf = sub.add_parser("manifest", help="a package holds only allowlisted paths")
+    mf.add_argument("--package-root", required=True, type=Path)
+    mf.add_argument("--allow", required=True, action="append", dest="allow")
+
+    cp = sub.add_parser("compile", help="configure/build/test steps, fail-closed")
+    cp.add_argument("--product", required=True)
+    cp.add_argument("--cwd", required=True)
+    cp.add_argument("--steps", required=True, type=Path,
+                    help="JSON: [{\"name\":..., \"command\":[...]}, ...]")
+
     args = parser.parse_args(argv)
 
     if args.gate == "disjointness":
@@ -108,6 +143,23 @@ def main(argv: Sequence[str] | None = None) -> int:
             _print_result(result)
         print(f"\n[{'PASS' if report.ok else 'FAIL'}] content-gates (all)")
         return 0 if report.ok else 1
+
+    if args.gate == "manifest":
+        result = manifest_scan_dir(args.package_root, args.allow)
+        _print_result(result)
+        return 0 if result.ok else 1
+
+    if args.gate == "compile":
+        import json
+
+        from .compile_gate import BuildStep
+        from .compile_gate import compile_gate
+
+        raw = json.loads(args.steps.read_text(encoding="utf-8"))
+        steps = [BuildStep(s["name"], s["command"]) for s in raw]
+        result = compile_gate(args.product, steps, args.cwd, subprocess_runner)
+        _print_result(result)
+        return 0 if result.ok else 1
 
     parser.error(f"unknown gate {args.gate!r}")
     return 2  # unreachable; argparse exits
