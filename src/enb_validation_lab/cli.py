@@ -74,6 +74,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     pv.add_argument("--glob", required=True, action="append", dest="globs")
     pv.add_argument("--registry", required=True, type=Path)
 
+    al = sub.add_parser("all", help="every content gate across both products")
+    al.add_argument("--elder-root", required=True, type=Path)
+    al.add_argument("--elder-glob", required=True, action="append", dest="elder_globs")
+    al.add_argument("--truth-root", required=True, type=Path)
+    al.add_argument("--truth-glob", required=True, action="append", dest="truth_globs")
+    al.add_argument("--registry", required=True, type=Path)
+
     args = parser.parse_args(argv)
 
     if args.gate == "disjointness":
@@ -88,6 +95,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         result = provenance_scan_tree(args.repo_root, args.globs, forbidden)
         _print_result(result)
         return 0 if result.ok else 1
+
+    if args.gate == "all":
+        from .orchestrator import run_content_gates
+
+        forbidden = load_forbidden_registry(args.registry)
+        report = run_content_gates(
+            args.elder_root, args.elder_globs,
+            args.truth_root, args.truth_globs, forbidden,
+        )
+        for result in report.results:
+            _print_result(result)
+        print(f"\n[{'PASS' if report.ok else 'FAIL'}] content-gates (all)")
+        return 0 if report.ok else 1
 
     parser.error(f"unknown gate {args.gate!r}")
     return 2  # unreachable; argparse exits
