@@ -1,0 +1,71 @@
+"""Command-line entry point for the ENB validation lab.
+
+Today it wires the content-tree gates against two product trees. The compile
+gate is driven separately by CI because it launches native builds; this CLI
+covers the fast, deterministic content gates (disjointness, provenance,
+manifest) that can run against any working tree.
+
+Run:
+
+    python -m enb_validation_lab disjointness \
+        --elder-root C:/dev/elder-enb --elder-glob "native/shaders/**" \
+        --truth-root C:/dev/truth-enb --truth-glob "shaders/**"
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from .disjointness import shipping_disjointness_gate
+from .hashing import hash_tree
+from .result import GateResult
+
+
+def disjointness_between_trees(
+    elder_root: Path,
+    elder_patterns: Sequence[str],
+    truth_root: Path,
+    truth_patterns: Sequence[str],
+) -> GateResult:
+    """Hash both product trees and run the shipping-disjointness gate."""
+
+    elder_hashes = hash_tree(elder_root, elder_patterns)
+    truth_hashes = hash_tree(truth_root, truth_patterns)
+    return shipping_disjointness_gate(elder_hashes, truth_hashes)
+
+
+def _print_result(result: GateResult) -> None:
+    verdict = "PASS" if result.ok else "FAIL"
+    print(f"[{verdict}] {result.name}")
+    for diagnostic in result.diagnostics:
+        print(f"  - {diagnostic}")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="enb-validation-lab")
+    sub = parser.add_subparsers(dest="gate", required=True)
+
+    dj = sub.add_parser("disjointness", help="Elder/Truth shipping disjointness")
+    dj.add_argument("--elder-root", required=True, type=Path)
+    dj.add_argument("--elder-glob", required=True, action="append", dest="elder_globs")
+    dj.add_argument("--truth-root", required=True, type=Path)
+    dj.add_argument("--truth-glob", required=True, action="append", dest="truth_globs")
+
+    args = parser.parse_args(argv)
+
+    if args.gate == "disjointness":
+        result = disjointness_between_trees(
+            args.elder_root, args.elder_globs, args.truth_root, args.truth_globs
+        )
+        _print_result(result)
+        return 0 if result.ok else 1
+
+    parser.error(f"unknown gate {args.gate!r}")
+    return 2  # unreachable; argparse exits
+
+
+if __name__ == "__main__":
+    sys.exit(main())
