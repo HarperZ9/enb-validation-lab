@@ -5,3 +5,6 @@ build/
 dist/
 out/
 *.egg-info/
+
+# Local-only Claude instructions (global standard: never commit)
+CLAUDE.local.md
